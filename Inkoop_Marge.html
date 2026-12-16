@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Electronica-Doc — Inkoop Marge</title>
+<style>
+:root{--bg:#eef5f2;--card:#fff;--ink:#18332d;--muted:#657873;--accent:#78a99a;--accent2:#dcebe6;--danger:#b84a4a;--border:#d7e3df}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,Segoe UI,Arial,sans-serif}.wrap{max-width:1200px;margin:0 auto;padding:28px 18px 50px}h1{margin:0 0 5px;font-size:28px}.sub{color:var(--muted);margin-bottom:22px}.bar,.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 4px 18px #193b3210}.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}.status{margin-left:auto;color:var(--muted);font-size:13px}button{border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer;background:var(--accent);color:white}button.secondary{background:var(--accent2);color:var(--ink)}button.danger{background:#f5dddd;color:var(--danger)}button:disabled{opacity:.5;cursor:not-allowed}.grid{display:grid;grid-template-columns:380px 1fr;gap:16px}.card h2{font-size:17px;margin:0 0 15px}label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}input{width:100%;padding:11px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-size:15px}input:focus{outline:2px solid #a9cfc3;border-color:var(--accent)}.row{display:flex;gap:9px}.row>*{flex:1}.hint{font-size:12px;color:var(--muted);margin-top:7px}.total{font-size:25px;font-weight:800;margin-top:8px}.tablewrap{overflow:auto;max-height:520px;border:1px solid var(--border);border-radius:10px}table{width:100%;border-collapse:collapse;min-width:650px}th,td{text-align:left;padding:10px 9px;border-bottom:1px solid var(--border);font-size:13px}th{background:#f3f8f6;position:sticky;top:0;z-index:1}td.amount,th.amount{text-align:right;white-space:nowrap}.empty{text-align:center;color:var(--muted);padding:30px}.quarters{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}.q{background:#f4f9f7;border:1px solid var(--border);border-radius:10px;padding:12px}.q strong{display:block;font-size:12px;color:var(--muted)}.q b{font-size:20px;display:block;margin-top:5px}.smallbtn{padding:6px 9px;font-size:12px}.footer{margin-top:16px;font-size:12px;color:var(--muted);line-height:1.5}@media(max-width:850px){.grid{grid-template-columns:1fr}.status{width:100%;margin-left:0}.quarters{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Electronica-Doc — Inkoop Marge</h1>
+  <div class="sub">Rejestr zakupów towarów używanych / margegoederen</div>
+
+  <div class="bar">
+    <button id="openBtn">Otwórz bazę</button>
+    <button id="newBtn" class="secondary">Utwórz nową bazę</button>
+    <button id="saveBtn" class="secondary" disabled>Zapisz</button>
+    <button id="backupBtn" class="secondary">Backup JSON</button>
+    <button id="disconnectBtn" class="danger" disabled>Odłącz bazę</button>
+    <div class="status" id="status">Brak otwartej bazy</div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Dodaj zakup</h2>
+      <label for="date">Data zakupu</label>
+      <input id="date" type="date">
+
+      <label for="item">Towar / opis</label>
+      <input id="item" type="text" placeholder="np. FIFA 23 PS4, pad DualShock 4">
+
+      <label for="amount">Kwota zakupu (€)</label>
+      <input id="amount" type="number" min="0" step="0.01" placeholder="0,00">
+
+      <div class="hint">Płatność: prywatna gotówka / prywatnie wyłożone środki.</div>
+      <button id="addBtn" style="width:100%;margin-top:18px">Dodaj zakup</button>
+
+      <h2 style="margin-top:25px">Suma zakupów</h2>
+      <div class="total" id="grandTotal">€ 0,00</div>
+      <div class="hint" id="entryCount">0 pozycji</div>
+    </section>
+
+    <section class="card">
+      <h2>Zakupy</h2>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Nr</th><th>Data</th><th>Towar / opis</th><th>Płatność</th><th class="amount">Kwota</th><th></th></tr></thead>
+          <tbody id="entriesBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>Podsumowanie kwartalne</h2>
+    <div id="quarters"></div>
+  </section>
+
+  <div class="footer">
+    Baza jest zwykłym plikiem JSON. Jeśli używasz OneDrive, wybierz plik znajdujący się w lokalnie synchronizowanym folderze OneDrive. Chrome/Edge zapisze zmiany bezpośrednio do wybranego pliku.<br>
+    Nie otwieraj tego samego pliku do edycji jednocześnie na dwóch komputerach, żeby uniknąć konfliktu synchronizacji OneDrive.
+  </div>
+</div>
+
+<script>
+'use strict';
+let db={version:1,createdAt:new Date().toISOString(),entries:[]};
+let fileHandle=null;
+const $=id=>document.getElementById(id);
+const money=n=>new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(Number(n)||0);
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+$('date').value=today();
+
+function normalize(raw){
+  if(!raw||typeof raw!=='object') throw new Error('Nieprawidłowa baza JSON.');
+  const entries=Array.isArray(raw.entries)?raw.entries:[];
+  db={version:1,createdAt:raw.createdAt||new Date().toISOString(),entries:entries.map((e,i)=>({
+    id:e.id||crypto.randomUUID(),nr:e.nr||('M-'+String(i+1).padStart(4,'0')),date:e.date||today(),item:String(e.item||''),amount:Number(e.amount)||0,payment:e.payment||'private_cash'
+  }))};
+}
+function nextNr(){
+  let max=0;db.entries.forEach(e=>{const m=String(e.nr||'').match(/^M-(\d+)$/);if(m)max=Math.max(max,Number(m[1]));});
+  return 'M-'+String(max+1).padStart(4,'0');
+}
+function sortEntries(){db.entries.sort((a,b)=>a.date.localeCompare(b.date)||String(a.nr).localeCompare(String(b.nr)));}
+function render(){
+  sortEntries();
+  const body=$('entriesBody');body.innerHTML='';
+  if(!db.entries.length){body.innerHTML='<tr><td colspan="6" class="empty">Brak zakupów.</td></tr>'}
+  else db.entries.forEach(e=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${esc(e.nr)}</td><td>${esc(e.date)}</td><td>${esc(e.item)}</td><td>${e.payment==='private_cash'?'prywatna gotówka':esc(e.payment)}</td><td class="amount">${money(e.amount)}</td><td><button class="danger smallbtn" data-del="${e.id}">Usuń</button></td>`;
+    body.appendChild(tr);
+  });
+  const total=db.entries.reduce((s,e)=>s+(Number(e.amount)||0),0);
+  $('grandTotal').textContent=money(total);$('entryCount').textContent=`${db.entries.length} ${db.entries.length===1?'pozycja':'pozycji'}`;
+  renderQuarters();
+}
+function esc(s){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+function renderQuarters(){
+  const years=[...new Set(db.entries.map(e=>e.date.slice(0,4)).filter(Boolean))].sort((a,b)=>b.localeCompare(a));
+  if(!years.length){$('quarters').innerHTML='<div class="empty">Brak danych do podsumowania.</div>';return}
+  $('quarters').innerHTML=years.map(y=>{
+    const cards=[1,2,3,4].map(q=>{
+      const total=db.entries.filter(e=>e.date.startsWith(y+'-')&&Math.ceil(Number(e.date.slice(5,7))/3)===q).reduce((s,e)=>s+Number(e.amount||0),0);
+      const count=db.entries.filter(e=>e.date.startsWith(y+'-')&&Math.ceil(Number(e.date.slice(5,7))/3)===q).length;
+      return `<div class="q"><strong>${y} — Q${q}</strong><b>${money(total)}</b><span class="hint">${count} ${count===1?'zakupów':'zakupów'}</span></div>`;
+    }).join('');
+    return `<div style="margin-bottom:18px"><b>${y}</b><div class="quarters">${cards}</div></div>`;
+  }).join('');
+}
+function setStatus(t){$('status').textContent=t}
+function setConnected(on){$('saveBtn').disabled=!on;$('disconnectBtn').disabled=!on}
+async function openDatabase(){
+  if(!window.showOpenFilePicker){alert('Ta funkcja wymaga Chrome lub Edge z obsługą File System Access API.');return}
+  try{
+    const [h]=await showOpenFilePicker({types:[{description:'Baza Electronica-Doc JSON',accept:{'application/json':['.json']}}],multiple:false});
+    const file=await h.getFile();const text=await file.text();normalize(JSON.parse(text));fileHandle=h;setConnected(true);setStatus('Otwarta: '+file.name);render();
+  }catch(e){if(e.name!=='AbortError')alert('Nie udało się otworzyć bazy: '+e.message)}
+}
+async function newDatabase(){
+  if(!window.showSaveFilePicker){alert('Ta funkcja wymaga Chrome lub Edge z obsługą File System Access API.');return}
+  try{
+    const h=await showSaveFilePicker({suggestedName:'inkoop_marge.json',types:[{description:'Baza Electronica-Doc JSON',accept:{'application/json':['.json']}}]});
+    db={version:1,createdAt:new Date().toISOString(),entries:[]};fileHandle=h;await saveDatabase();setConnected(true);setStatus('Nowa baza: '+h.name);render();
+  }catch(e){if(e.name!=='AbortError')alert('Nie udało się utworzyć bazy: '+e.message)}
+}
+async function saveDatabase(){
+  if(!fileHandle){alert('Najpierw otwórz albo utwórz bazę.');return}
+  try{const w=await fileHandle.createWritable();await w.write(JSON.stringify(db,null,2));await w.close();setStatus('Zapisano: '+fileHandle.name+' — '+new Date().toLocaleTimeString('pl-PL'));}
+  catch(e){alert('Nie udało się zapisać bazy: '+e.message)}
+}
+function backup(){
+  const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='inkoop_marge_backup_'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('openBtn').onclick=openDatabase;$('newBtn').onclick=newDatabase;$('saveBtn').onclick=saveDatabase;$('backupBtn').onclick=backup;
+$('disconnectBtn').onclick=()=>{fileHandle=null;setConnected(false);setStatus('Baza odłączona');};
+$('addBtn').onclick=async()=>{
+  const date=$('date').value,item=$('item').value.trim(),amount=Number($('amount').value);
+  if(!date||!item||!Number.isFinite(amount)||amount<0){alert('Podaj datę, opis towaru i poprawną kwotę.');return}
+  if(!fileHandle && !confirm('Nie wybrano jeszcze pliku bazy. Dodać wpis tylko tymczasowo?'))return;
+  db.entries.push({id:crypto.randomUUID(),nr:nextNr(),date,item,amount,payment:'private_cash'});
+  $('item').value='';$('amount').value='';render();
+  if(fileHandle)await saveDatabase();
+};
+$('entriesBody').onclick=async ev=>{
+  const b=ev.target.closest('[data-del]');if(!b)return;
+  const e=db.entries.find(x=>x.id===b.dataset.del);if(!e)return;
+  if(!confirm('Usunąć zakup '+e.nr+'?'))return;
+  db.entries=db.entries.filter(x=>x.id!==e.id);render();if(fileHandle)await saveDatabase();
+};
+render();
+</script>
+</body>
+</html>
